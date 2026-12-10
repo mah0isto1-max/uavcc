@@ -46,42 +46,42 @@ config.invert = {
     pitch = 1,
 }
 
--- Flight envelope & targets (tuned for 22.25 mass, 400 thrust, 64-block LiDAR)
+-- Flight envelope & targets (Air-launched KAB / High-altitude Guided UAV)
 config.flight = {
     tickRate           = 20,       -- Flight loop Hz (dt = 0.05s)
-    cruiseAGL          = 40,       -- Target cruise altitude (blocks, inside 64m LiDAR cone)
-    minSafeAGL         = 22,       -- Auto climb floor (blocks)
-    cruiseSpeed        = 24,       -- Realistic jet airspeed so speed PID never cuts throttle
-    takeoffRotateSpeed = 9,        -- Airspeed to start pitching up on takeoff (blocks/s)
-    takeoffPitch       = 14,       -- Steady climb-out angle (deg)
-    takeoffDoneAGL     = 32,       -- Climb high before transitioning to PATROL
-    maxPitchUp         = 18,       -- Nose-up limit (deg)
-    maxPitchDown       = -8,       -- Very shallow nose-down limit so it never dives
-    maxBank            = 15,       -- Gentle max bank (deg)
-    autoLevelBank      = 24,       -- If |roll| exceeds this, drop turning & level wings immediately!
-    bankPitchBoost     = 0.30,     -- Extra pitch deg per deg of |bank| to hold altitude in turns
-    cruiseThrottle     = 11 / 15,  -- Solid cruise throttle (11/15) so it never loses lift
-    minFlightThrottle  = 9 / 15,   -- Safe minimum flight throttle (9/15) - never stalls!
+    cruiseAltY         = 150,      -- Default high-altitude cruise Y (blocks)
+    dropClearSec       = 0.8,      -- Delay after release before igniting jet to clear fighter
+    dropRecoverSec     = 2.0,      -- Seconds of wings-level pull-out right after drop
+    dropAutoTriggerVy  = -3.0,     -- Auto-detect release if ARMED and falling faster than -3 m/s
+    cruiseSpeed        = 26,       -- Cruise airspeed (blocks/s)
+    maxPitchUp         = 20,       -- Max climb pitch (deg)
+    maxPitchDown       = -12,      -- Cruise descent limit (deg)
+    terminalMaxDive    = -45,      -- Max dive angle in KAB TERMINAL strike phase (deg)
+    maxBank            = 18,       -- Smooth max bank angle (deg)
+    autoLevelBank      = 28,       -- Anti-spiral auto-leveling threshold (deg)
+    bankPitchBoost     = 0.25,     -- Extra pitch deg per deg of |bank| to hold altitude in turns
+    cruiseThrottle     = 11 / 15,  -- Solid cruise throttle (11/15)
+    minFlightThrottle  = 9 / 15,   -- Safe minimum flight throttle (9/15)
     maxFlightThrottle  = 13 / 15,  -- HARD CAP: max signal 13/15 on thruster!
     maxThrottleSignal  = 13,       -- Absolute hardware clamp (0..15)
 }
 
--- Patrol & SHARK Tracking parameters
+-- Mission / KAB parameters
 config.mission = {
-    patrolRadius      = 70,    -- Wider gentle search orbit around home (blocks)
-    orbitRadius       = 38,    -- Smooth tracking orbit around player (matches 15 deg bank)
-    orbitDirection    = 1,     -- 1 = clockwise, -1 = counter-clockwise
-    targetTimeout     = 8.0,   -- Seconds before dropping lost target back to PATROL
-    targetTrackShips  = false, -- Set true to also track enemy Sable vehicles/ships
-    ignorePlayers     = {      -- Add your own Minecraft username here if you don't want it to track you!
-        -- ["YourName"] = true,
-    },
-    obstacleDist      = 28,    -- Forward LiDAR trigger distance (blocks)
-    obstacleClear     = 38,    -- Distance to exit avoidance
-    enableResourceRTH = false, -- Disabled until CEE fuel/battery signal ranges are calibrated
-    rthFuelLevel      = 2,     -- Auto-RTH when fuel signal <= this (0..15)
-    rthBatteryLevel   = 2,     -- Auto-RTH when battery signal <= this (0..15)
-    autoLaunch        = false, -- Set true to auto-takeoff on computer boot
+    defaultMode       = "STRIKE", -- "STRIKE" (KAB dive onto X,Z) or "LOITER" (orbit X,Z at alt 150)
+    defaultTargetY    = 64,       -- Default ground Y for KAB dive if not specified
+    diveStartSlope    = 1.4,      -- Start terminal dive when distXZ <= (alt - targetY) * slope (~35 deg dive)
+    loiterRadius      = 45,       -- Orbit radius when in LOITER mode (blocks)
+    orbitDirection    = 1,        -- 1 = clockwise, -1 = counter-clockwise
+    targetTimeout     = 8.0,
+    targetTrackShips  = false,
+    ignorePlayers     = {},
+    obstacleDist      = 28,
+    obstacleClear     = 38,
+    enableResourceRTH = false,
+    rthFuelLevel      = 2,
+    rthBatteryLevel   = 2,
+    autoLaunch        = false,
 }
 
 -- LiDAR scan tuning (Create Propulsion 2.1 max range = 64, max angle = 90)
