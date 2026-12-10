@@ -215,17 +215,29 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         end
 
     elseif self.mode == "TERMINAL" then
-        -- KAB Terminal Strike: dive straight onto (X, Y, Z)
+        -- Smooth Glide-Slope Descent with Flight-Path Inertia Compensation
         targetHeading = brg
         local hdgErr  = M.wrapDeg(targetHeading - state.heading)
-        targetRoll    = M.clamp(hdgErr * (self.cfg.pid.heading.kp * 1.2), -fl.maxBank, fl.maxBank)
+        targetRoll    = M.clamp(hdgErr * (self.cfg.pid.heading.kp * 1.1), -fl.maxBank, fl.maxBank)
 
-        -- Direct line-of-sight glide slope angle to target (X, Y, Z)
+        -- Desired glide angle vs ACTUAL velocity trajectory angle (compensates lift & inertia!)
         local dy = self.target.y - state.pos.y
-        local losPitch = math.deg(math.atan2(dy, math.max(1.0, distXZ)))
-        targetPitch = M.clamp(losPitch, fl.terminalMaxDive or -45, 10)
+        local desiredGlide = math.deg(math.atan2(dy, math.max(1.0, distXZ)))
+        local actualGlide  = math.deg(math.atan2(state.verticalSpeed, math.max(2.0, state.groundSpeed)))
+        local glideErr     = desiredGlide - actualGlide
+
+        targetPitch = M.clamp(desiredGlide + glideErr * 0.65, fl.terminalMaxDive or -45, 5)
         targetAltY  = self.target.y
-        throttleCmd = fl.maxFlightThrottle
+
+        -- Bleed speed smoothly so forward inertia doesn't carry UAV past the target
+        local cutDist = ms.terminalCutoffDist or 45
+        if distXZ <= cutDist and state.groundSpeed > 10 then
+            throttleCmd = 0 -- Glide in cleanly on remaining momentum
+        elseif state.groundSpeed > 18 then
+            throttleCmd = 2 / 15 -- Brake excess speed
+        else
+            throttleCmd = ms.terminalThrottle or (4 / 15)
+        end
 
     elseif self.mode == "LOITER" then
         -- High-altitude circular loiter over target (X, Z) at cruiseY (150)

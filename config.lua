@@ -68,9 +68,11 @@ config.flight = {
 
 -- Mission / KAB parameters
 config.mission = {
-    defaultMode       = "STRIKE", -- "STRIKE" (KAB dive onto X,Z) or "LOITER" (orbit X,Z at alt 150)
-    defaultTargetY    = 64,       -- Default ground Y for KAB dive if not specified
-    diveStartSlope    = 1.4,      -- Start terminal dive when distXZ <= (alt - targetY) * slope (~35 deg dive)
+    defaultMode       = "STRIKE", -- "STRIKE" (KAB smooth glide onto X,Z) or "LOITER" (orbit X,Z at alt 150)
+    defaultTargetY    = 64,       -- Default ground Y for KAB landing/strike if not specified
+    diveStartSlope    = 2.6,      -- Start smooth glide descent earlier (~21 deg slope) so inertia doesn't overshoot
+    terminalThrottle  = 4 / 15,   -- Low glide throttle (4/15) during descent to bleed excess speed
+    terminalCutoffDist= 45,       -- Cut engine to 0 when closer than 45m and fast enough to glide in
     loiterRadius      = 45,       -- Orbit radius when in LOITER mode (blocks)
     orbitDirection    = 1,        -- 1 = clockwise, -1 = counter-clockwise
     targetTimeout     = 8.0,

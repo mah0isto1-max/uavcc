@@ -186,7 +186,7 @@ local function drawHUD()
     term.setCursorPos(1, 1)
 
     term.setTextColor(colors.cyan)
-    write("=== KAB GUIDED v2.0 ===")
+    write("=== KAB GUIDED v2.1 ===")
     term.setCursorPos(26, 1)
     if ap.mode == "TERMINAL" then
         term.setTextColor(colors.red)
