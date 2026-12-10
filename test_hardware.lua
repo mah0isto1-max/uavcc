@@ -37,17 +37,18 @@ if hw.lidarDown and hw.lidarDown.raycast then
     end
 end
 
-print("4. Cable Hub Flap Test (engine stays OFF):")
+print("4. Cable Hub Flap & Thruster Test:")
 local tests = {
-    { "Roll RIGHT  (ch 0)",  0.7,  0.0 },
-    { "Roll LEFT   (ch 1)", -0.7,  0.0 },
-    { "Pitch UP    (ch 2)",  0.0,  0.7 },
-    { "Pitch DOWN  (ch 3)",  0.0, -0.7 },
+    { "Roll RIGHT  (ch 0)",  0.7,  0.0, 0.0 },
+    { "Roll LEFT   (ch 1)", -0.7,  0.0, 0.0 },
+    { "Pitch UP    (ch 2)",  0.0,  0.7, 0.0 },
+    { "Pitch DOWN  (ch 3)",  0.0, -0.7, 0.0 },
+    { "Thruster    (ch 4, lvl 5)", 0.0, 0.0, 5 / 15 },
 }
 
 for _, t in ipairs(tests) do
     print("   Testing " .. t[1] .. "...")
-    hw:setControls(t[2], t[3], 0)
+    hw:setControls(t[2], t[3], t[4])
     sleep(0.8)
     hw:neutral()
     sleep(0.3)

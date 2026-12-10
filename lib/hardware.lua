@@ -148,13 +148,19 @@ function Hardware:setControls(rollCmd, pitchCmd, throttleCmd)
 
     local thr = M.round(throttleCmd * 15)
 
-    -- Only transmit changed channels to minimize overhead
+    -- Drive all 5 channels directly (no stale cache after ship assembly)
+    self.hub.setAnalogChannel(ch.rollRight, rr)
+    self.hub.setAnalogChannel(ch.rollLeft,  rl)
+    self.hub.setAnalogChannel(ch.pitchUp,   pu)
+    self.hub.setAnalogChannel(ch.pitchDown, pd)
+    self.hub.setAnalogChannel(ch.throttle,  thr)
+
     local lc = self.lastCmd
-    if rr ~= lc.rollRight then self.hub.setAnalogChannel(ch.rollRight, rr); lc.rollRight = rr end
-    if rl ~= lc.rollLeft  then self.hub.setAnalogChannel(ch.rollLeft,  rl); lc.rollLeft  = rl end
-    if pu ~= lc.pitchUp   then self.hub.setAnalogChannel(ch.pitchUp,   pu); lc.pitchUp   = pu end
-    if pd ~= lc.pitchDown then self.hub.setAnalogChannel(ch.pitchDown, pd); lc.pitchDown = pd end
-    if thr ~= lc.throttle then self.hub.setAnalogChannel(ch.throttle,  thr); lc.throttle = thr end
+    lc.rollRight = rr
+    lc.rollLeft  = rl
+    lc.pitchUp   = pu
+    lc.pitchDown = pd
+    lc.throttle  = thr
 end
 
 -- Set all surfaces neutral and cut engine
