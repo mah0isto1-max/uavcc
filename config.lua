@@ -55,10 +55,10 @@ config.flight = {
     dropAutoTriggerVy  = -3.0,     -- Auto-detect release if ARMED and falling faster than -3 m/s
     cruiseSpeed        = 26,       -- Cruise airspeed (blocks/s)
     maxPitchUp         = 20,       -- Max climb pitch (deg)
-    maxPitchDown       = -12,      -- Cruise descent limit (deg)
-    terminalMaxDive    = -20,      -- Gentle max descent angle in TERMINAL (deg, no steep diving)
-    maxBank            = 18,       -- Smooth max bank angle (deg)
-    autoLevelBank      = 28,       -- Anti-spiral auto-leveling threshold (deg)
+    maxPitchDown       = -10,      -- Cruise descent limit (deg)
+    terminalMaxDive    = -22,      -- Smooth max descent angle in TERMINAL (deg)
+    maxBank            = 26,       -- Crisp bank angle for accurate target tracking (deg)
+    autoLevelBank      = 38,       -- Anti-spiral recovery threshold (above maxBank so turns work!)
     bankPitchBoost     = 0.25,     -- Extra pitch deg per deg of |bank| to hold altitude in turns
     cruiseThrottle     = 11 / 15,  -- Solid cruise throttle (11/15)
     minFlightThrottle  = 9 / 15,   -- Safe minimum flight throttle (9/15)
@@ -69,10 +69,11 @@ config.flight = {
 -- Mission / KAB parameters
 config.mission = {
     defaultMode       = "STRIKE", -- "STRIKE" (KAB smooth glide onto X,Z) or "LOITER" (orbit X,Z at alt 150)
-    defaultTargetY    = 64,       -- Default ground Y for KAB landing/strike if not specified
-    diveStartSlope    = 3.2,      -- Start gentle glide descent (~17 deg slope)
-    terminalThrottle  = 6 / 15,   -- Steady gentle glide throttle (6/15) so it doesn't drop too fast
-    terminalCutoffDist= 20,       -- Cut engine to 0 only in the final 20m before impact/landing
+    defaultTargetY    = 64,       -- Fallback ground Y before bottom LiDAR sees the ground
+    diveStartSlope    = 2.1,      -- Start smooth descent ~180m out from alt 150
+    terminalThrottle  = 7 / 15,   -- Steady glide throttle (7/15) so it doesn't stall & drop early
+    terminalCutoffDist= 15,       -- Cut engine to 0 only in the final 15m before target
+    cruiseMinAGL      = 25,       -- Bottom LiDAR terrain clearance floor during CRUISE
     loiterRadius      = 45,       -- Orbit radius when in LOITER mode (blocks)
     orbitDirection    = 1,        -- 1 = clockwise, -1 = counter-clockwise
     targetTimeout     = 8.0,
@@ -129,7 +130,7 @@ config.pid = {
     },
     -- Outer loop: Heading error (deg) -> Target bank (deg)
     heading = {
-        kp   = 0.35,   -- Gentle turn-in so it never snaps into steep bank
+        kp   = 0.90,   -- Crisp lateral tracking onto target bearing
     },
     -- Speed loop: Airspeed error (blocks/s) -> Throttle offset
     speed = {

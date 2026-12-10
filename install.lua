@@ -46,7 +46,7 @@ end
 local BASE_URL = "https://raw.githubusercontent.com/" .. OWNER .. "/" .. REPO .. "/" .. ref .. "/"
 local cacheBust = "?t=" .. tostring(os.epoch("utc"))
 
-print("=== KAB Updater v2.2 (" .. ref:sub(1, 7) .. ") ===")
+print("=== KAB Updater v2.3 (" .. ref:sub(1, 7) .. ") ===")
 for _, path in ipairs(FILES) do
     local url = BASE_URL .. path .. cacheBust
     write("Downloading " .. path .. "... ")

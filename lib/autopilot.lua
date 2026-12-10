@@ -122,6 +122,12 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
     local brg    = M.headingDeg(dx, dz)
     self.debug.distXZ = distXZ
 
+    -- Velocity ground-track heading (cancels sideslip & wind drift for accurate aiming!)
+    local trackHeading = state.heading
+    if state.groundSpeed > 5.0 then
+        trackHeading = M.headingDeg(state.vel.x, state.vel.z)
+    end
+
     -- STANDBY: completely safe
     if self.mode == "STANDBY" then
         self.debug.targetPitch   = 0
@@ -184,11 +190,20 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         throttleCmd   = M.clamp(fl.cruiseThrottle + climbBoost, fl.minFlightThrottle, fl.maxFlightThrottle)
 
     elseif self.mode == "CRUISE" then
-        -- Fly directly to target (X, Z) at high altitude (e.g. 150)
+        -- Fly directly to target (X, Z) at high altitude (e.g. 150) using velocity track
         targetHeading = brg
         targetAltY    = self.target.cruiseY
 
-        local hdgErr = M.wrapDeg(targetHeading - state.heading)
+        -- Bottom LiDAR terrain protection: if flying over high mountains, climb above them!
+        if tracker.agl ~= nil and tracker.agl < (ms.cruiseMinAGL or 25) and tracker.groundY then
+            targetAltY = math.max(targetAltY, tracker.groundY + (ms.cruiseMinAGL or 25) + 10)
+        end
+        -- Forward LiDAR predictive hill climb
+        if tracker.terrainAheadY then
+            targetAltY = math.max(targetAltY, tracker.terrainAheadY + 25)
+        end
+
+        local hdgErr = M.wrapDeg(targetHeading - trackHeading)
         targetRoll   = M.clamp(hdgErr * self.cfg.pid.heading.kp, -fl.maxBank, fl.maxBank)
 
         local altErr    = targetAltY - state.pos.y
@@ -201,10 +216,11 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         local climbBoost = math.max(0, altErr) * 0.012 + math.max(0, targetPitch) * 0.012
         throttleCmd      = M.clamp(fl.cruiseThrottle + thrOffset + climbBoost, fl.minFlightThrottle, fl.maxFlightThrottle)
 
-        -- Check arrival / terminal dive trigger
-        local altAboveTgt = math.max(10, state.pos.y - self.target.y)
+        -- Check arrival / terminal glide trigger
+        local groundEst   = tracker.groundY or self.target.y
+        local altAboveTgt = math.max(10, state.pos.y - groundEst)
         if self.endAction == "STRIKE" then
-            local diveDist = altAboveTgt * (ms.diveStartSlope or 1.4)
+            local diveDist = altAboveTgt * (ms.diveStartSlope or 2.1)
             if distXZ <= diveDist then
                 self.mode = "TERMINAL"
             end
@@ -215,28 +231,46 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         end
 
     elseif self.mode == "TERMINAL" then
-        -- Smooth Glide-Slope Descent with Flight-Path Inertia Compensation
+        -- Precision Velocity-Track Aiming + Bottom LiDAR AGL Glide-Slope Control
         targetHeading = brg
-        local hdgErr  = M.wrapDeg(targetHeading - state.heading)
-        targetRoll    = M.clamp(hdgErr * (self.cfg.pid.heading.kp * 1.1), -fl.maxBank, fl.maxBank)
+        local hdgErr  = M.wrapDeg(targetHeading - trackHeading)
+        targetRoll    = M.clamp(hdgErr * (self.cfg.pid.heading.kp * 1.15), -fl.maxBank, fl.maxBank)
 
-        -- Gentle glide-slope pitch (soft trajectory correction, capped at -20 deg)
-        local dy = self.target.y - state.pos.y
+        -- Use real bottom LiDAR groundY when available, else configured target.y
+        local groundY = tracker.groundY or self.target.y
+        local dy = groundY - state.pos.y
         local desiredGlide = math.deg(math.atan2(dy, math.max(1.0, distXZ)))
         local actualGlide  = math.deg(math.atan2(state.verticalSpeed, math.max(2.0, state.groundSpeed)))
         local glideErr     = desiredGlide - actualGlide
 
-        targetPitch = M.clamp(desiredGlide + glideErr * 0.25, fl.terminalMaxDive or -20, 5)
-        targetAltY  = self.target.y
+        targetPitch = M.clamp(desiredGlide + glideErr * 0.25, fl.terminalMaxDive or -22, 8)
+        targetAltY  = groundY
 
-        -- Gentle glide throttle, cut engine only in the final 20m
-        local cutDist = ms.terminalCutoffDist or 20
-        if distXZ <= cutDist then
+        -- Bottom LiDAR AGL anti-early-drop floor:
+        -- Don't let the UAV drop too close to the ground while still far from (X, Z)!
+        local tooLow = false
+        if tracker.agl ~= nil and distXZ > 25 then
+            local minSafeGlideAGL = math.min(35, distXZ * 0.30)
+            if tracker.agl < minSafeGlideAGL then
+                tooLow = true
+                local recoverPitch = M.clamp((minSafeGlideAGL - tracker.agl) * 0.7, 2, 12)
+                targetPitch = math.max(targetPitch, recoverPitch)
+            end
+        end
+
+        -- Bank lift compensation even during descent
+        targetPitch = M.clamp(targetPitch + math.abs(state.roll) * 0.15, fl.terminalMaxDive or -22, 14)
+
+        -- Smart glide throttle: boost if too low, cut only in final 15m
+        local cutDist = ms.terminalCutoffDist or 15
+        if tooLow then
+            throttleCmd = fl.cruiseThrottle
+        elseif distXZ <= cutDist then
             throttleCmd = 0
-        elseif state.groundSpeed > 22 then
-            throttleCmd = 4 / 15
+        elseif state.groundSpeed > 24 then
+            throttleCmd = 5 / 15
         else
-            throttleCmd = ms.terminalThrottle or (6 / 15)
+            throttleCmd = ms.terminalThrottle or (7 / 15)
         end
 
     elseif self.mode == "LOITER" then
@@ -247,7 +281,7 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
             ms.loiterRadius or 45,
             ms.orbitDirection or 1
         )
-        local hdgErr  = M.wrapDeg(targetHeading - state.heading)
+        local hdgErr  = M.wrapDeg(targetHeading - trackHeading)
         targetRoll    = M.clamp(hdgErr * self.cfg.pid.heading.kp, -fl.maxBank, fl.maxBank)
 
         targetAltY    = self.target.cruiseY

@@ -146,12 +146,21 @@ end
 -- ============================================================================
 local function sensorLoop()
     local telemInterval = 1.0 / math.max(0.5, cfg.cee.telemetryHz)
+    local step = 0
     while shared.running do
         if not shared.editing then
             shared.fuel, shared.battery = hw:readResources()
             local st = shared.shipState
             if st then
+                -- Bottom LiDAR radar altimeter (AGL to ground)
                 tracker:updateAGL(st)
+
+                -- Forward LiDAR hill/obstacle check every 2nd cycle
+                step = step + 1
+                if step % 2 == 0 then
+                    tracker:updateForwardObstacles(st)
+                end
+
                 local nowT = os.epoch("utc") / 1000.0
                 if (nowT - shared.lastTelemT) >= telemInterval then
                     shared.lastTelemT = nowT
@@ -163,6 +172,7 @@ local function sensorLoop()
                         pos      = { x = st.pos.x, y = st.pos.y, z = st.pos.z },
                         att      = { pitch = st.pitch, roll = st.roll, heading = st.heading },
                         speed    = st.forwardAirSpeed,
+                        agl      = tracker.agl,
                         distXZ   = ap.debug.distXZ,
                         target   = ap.target,
                         fuel     = shared.fuel,
@@ -172,7 +182,7 @@ local function sensorLoop()
                 end
             end
         end
-        sleep(0.2)
+        sleep(0.15)
     end
 end
 
@@ -186,7 +196,7 @@ local function drawHUD()
     term.setCursorPos(1, 1)
 
     term.setTextColor(colors.cyan)
-    write("=== KAB GUIDED v2.2 ===")
+    write("=== KAB GUIDED v2.3 ===")
     term.setCursorPos(26, 1)
     if ap.mode == "TERMINAL" then
         term.setTextColor(colors.red)
@@ -215,8 +225,9 @@ local function drawHUD()
             st.pitch, st.roll, st.heading))
         print(string.format("TGT: P:%+5.1f R:%+5.1f H:%5.1f",
             ap.debug.targetPitch, ap.debug.targetRoll, ap.debug.targetHeading))
-        print(string.format("SPD: %4.1f m/s | Vy: %+4.1f",
-            st.forwardAirSpeed, st.verticalSpeed))
+        local aglStr = tracker.agl and string.format("%.1fm", tracker.agl) or ">64m"
+        print(string.format("SPD:%4.1f | AGL:%s | Vy:%+4.1f",
+            st.forwardAirSpeed, aglStr, st.verticalSpeed))
         print(string.format("OUT: RR:%2d RL:%2d PU:%2d PD:%2d THR:%2d",
             hw.lastCmd.rollRight, hw.lastCmd.rollLeft,
             hw.lastCmd.pitchUp, hw.lastCmd.pitchDown, hw.lastCmd.throttle))
