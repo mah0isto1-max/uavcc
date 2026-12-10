@@ -59,10 +59,10 @@ config.flight = {
     maxPitchDown       = -10,      -- Shallow nose-down limit so it never dives into ground
     maxBank            = 16,       -- Gentle max bank (deg) so UAV never over-banks or sideslips
     bankPitchBoost     = 0.25,     -- Extra pitch deg per deg of |bank| to hold altitude in turns
-    cruiseThrottle     = 8 / 15,   -- Baseline cruise throttle (8/15)
-    minFlightThrottle  = 5 / 15,   -- Minimum flight throttle (5/15)
-    maxFlightThrottle  = 10 / 15,  -- HARD CAP: max signal 10/15 on thruster!
-    maxThrottleSignal  = 10,       -- Absolute hardware clamp (0..15)
+    cruiseThrottle     = 10 / 15,  -- Baseline cruise throttle (10/15)
+    minFlightThrottle  = 6 / 15,   -- Minimum flight throttle (6/15)
+    maxFlightThrottle  = 13 / 15,  -- HARD CAP: max signal 13/15 on thruster!
+    maxThrottleSignal  = 13,       -- Absolute hardware clamp (0..15)
 }
 
 -- Patrol & SHARK Tracking parameters
