@@ -23,6 +23,11 @@ function Autopilot.new(cfg)
     self.pidAlt   = M.newPID(cfg.pid.altitude)
     self.pidSpeed = M.newPID(cfg.pid.speed)
 
+    -- Smoothed actuator outputs (prevents jerky elevator/aileron oscillations)
+    self.smoothRoll  = 0
+    self.smoothPitch = 0
+    self.smoothThr   = 0
+
     -- Debug / HUD outputs
     self.debug = {
         targetPitch    = 0,
@@ -43,6 +48,9 @@ function Autopilot:resetPIDs()
     self.pidPitch:reset()
     self.pidAlt:reset()
     self.pidSpeed:reset()
+    self.smoothRoll  = 0
+    self.smoothPitch = 0
+    self.smoothThr   = 0
 end
 
 function Autopilot:setHome(state)
@@ -161,10 +169,10 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         throttleCmd = fl.cruiseThrottle
 
     elseif self.mode == "TAKEOFF" then
-        -- Ground run & climb-out
+        -- Ground run & climb-out (capped at maxFlightThrottle = 8/15)
         targetHeading = self.home.heading
         targetRoll    = 0
-        throttleCmd   = 1.0 -- Full thrust (15/15)
+        throttleCmd   = fl.maxFlightThrottle
 
         if state.forwardAirSpeed < fl.takeoffRotateSpeed then
             -- Keep nose level/slightly light on the ground during acceleration
@@ -185,7 +193,7 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         targetAltY  = state.pos.y + 18
         targetPitch = fl.maxPitchUp * 0.85
         targetRoll  = fl.maxBank * 0.80 * dir
-        throttleCmd = 1.0
+        throttleCmd = fl.maxFlightThrottle
 
     else
         -- Airborne cruise modes: PATROL, TRACK, RTH
@@ -264,8 +272,21 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
 
     local maxR = self.cfg.pid.maxRollOut  or 1.0
     local maxP = self.cfg.pid.maxPitchOut or 1.0
-    local rollCmd  = M.clamp(self.pidRoll:update(rollErr, dt, state.rollRate), -maxR, maxR)
-    local pitchCmd = M.clamp(self.pidPitch:update(pitchErr, dt, state.pitchRate), -maxP, maxP)
+    local rawRoll  = M.clamp(self.pidRoll:update(rollErr, dt, state.rollRate), -maxR, maxR)
+    local rawPitch = M.clamp(self.pidPitch:update(pitchErr, dt, state.pitchRate), -maxP, maxP)
+    local rawThr   = M.clamp(throttleCmd, 0, fl.maxFlightThrottle)
+
+    -- Exponential smoothing filter for silky-smooth elevator, aileron & throttle movement
+    local aR = self.cfg.pid.rollSmooth     or 0.35
+    local aP = self.cfg.pid.pitchSmooth    or 0.18
+    local aT = self.cfg.pid.throttleSmooth or 0.20
+    self.smoothRoll  = self.smoothRoll  + (rawRoll  - self.smoothRoll)  * aR
+    self.smoothPitch = self.smoothPitch + (rawPitch - self.smoothPitch) * aP
+    self.smoothThr   = self.smoothThr   + (rawThr   - self.smoothThr)   * aT
+
+    local rollCmd  = self.smoothRoll
+    local pitchCmd = self.smoothPitch
+    throttleCmd    = self.smoothThr
 
     -- Save debug info for HUD & radio telemetry
     self.debug.targetPitch   = targetPitch

@@ -48,20 +48,20 @@ config.invert = {
 
 -- Flight envelope & targets (tuned for 22.25 mass, 400 thrust, 64-block LiDAR)
 config.flight = {
-    tickRate           = 20,    -- Flight loop Hz (dt = 0.05s)
-    cruiseAGL          = 30,    -- Target height above ground (blocks, well inside 64m LiDAR)
-    minSafeAGL         = 14,    -- Emergency pull-up floor (blocks)
-    cruiseSpeed        = 20,    -- Target airspeed (blocks/s)
-    takeoffRotateSpeed = 12,    -- Airspeed to start pitching up on takeoff (blocks/s)
-    takeoffPitch       = 14,    -- Pitch angle during climb-out (deg)
-    takeoffDoneAGL     = 20,    -- AGL at which TAKEOFF switches to PATROL
-    maxPitchUp         = 22,    -- Max nose-up command (deg)
-    maxPitchDown       = -18,   -- Max nose-down command (deg)
-    maxBank            = 34,    -- Max bank angle for turns (deg)
-    bankPitchBoost     = 0.14,  -- Extra pitch deg per deg of |bank| to hold altitude in turns
-    cruiseThrottle     = 0.65,  -- Baseline throttle (~10/15) for level cruise
-    minFlightThrottle  = 0.27,  -- Minimum throttle in flight (~4/15, keeps jet lit >= 1)
-    maxFlightThrottle  = 1.00,  -- Max throttle (15/15)
+    tickRate           = 20,       -- Flight loop Hz (dt = 0.05s)
+    cruiseAGL          = 28,       -- Target height above ground (blocks)
+    minSafeAGL         = 14,       -- Emergency pull-up floor (blocks)
+    cruiseSpeed        = 14,       -- Calm, controllable airspeed (blocks/s)
+    takeoffRotateSpeed = 9,        -- Airspeed to start pitching up on takeoff (blocks/s)
+    takeoffPitch       = 10,       -- Gentle climb-out angle (deg)
+    takeoffDoneAGL     = 18,       -- AGL at which TAKEOFF switches to PATROL
+    maxPitchUp         = 15,       -- Gentle max nose-up command (deg)
+    maxPitchDown       = -12,      -- Gentle max nose-down command (deg)
+    maxBank            = 28,       -- Smooth max bank angle for turns (deg)
+    bankPitchBoost     = 0.10,     -- Extra pitch deg per deg of |bank|
+    cruiseThrottle     = 6 / 15,   -- Baseline cruise throttle (6/15)
+    minFlightThrottle  = 3 / 15,   -- Minimum flight throttle (3/15, keeps jet lit)
+    maxFlightThrottle  = 8 / 15,   -- HARD CAP: max signal 8/15 on thruster!
 }
 
 -- Patrol & SHARK Tracking parameters
@@ -94,40 +94,43 @@ config.lidar = {
 -- PID Controller gains
 -- Outputs are normalized [-1, 1] -> mapped to 0..15 on Cable Hub
 config.pid = {
-    deadband    = 1.0,  -- Ignore tiny angle jitter < 1 deg
-    maxRollOut  = 0.95, -- Full authority (~14/15) to counter wing asymmetry and hold crisp bank
-    maxPitchOut = 0.90, -- Strong elevator authority (~14/15) for climb & terrain avoidance
+    deadband      = 1.5,  -- Ignore tiny angle jitter < 1.5 deg
+    maxRollOut    = 0.75, -- Aileron authority (~11/15)
+    maxPitchOut   = 0.35, -- VERY gentle elevator cap (max 5/15) to prevent pitch porpoising
+    pitchSmooth   = 0.18, -- Low-pass smoothing factor for rear elevator (0.1=ultra smooth, 1.0=instant)
+    rollSmooth    = 0.35, -- Smoothness for ailerons
+    throttleSmooth= 0.20, -- Smooth throttle ramp
 
     -- Inner loop: Roll angle (deg) + Roll rate (deg/s) -> Ailerons
     roll = {
-        kp   = 0.025,
-        ki   = 0.015,  -- Auto-trims any constant roll drift (e.g. asymmetric wing weight)
-        kd   = 0.008,
-        iMax = 0.50,
+        kp   = 0.022,
+        ki   = 0.012,  -- Auto-trims constant roll drift
+        kd   = 0.010,
+        iMax = 0.40,
     },
-    -- Inner loop: Pitch angle (deg) + Pitch rate (deg/s) -> Elevators
+    -- Inner loop: Pitch angle (deg) + Pitch rate (deg/s) -> Rear Elevators (heavily damped!)
     pitch = {
-        kp   = 0.028,
-        ki   = 0.015,  -- Auto-trims thrust-above-CoM pitch moment
-        kd   = 0.009,
-        iMax = 0.50,
+        kp   = 0.009,  -- Soft proportional gain so it never jerks up/down
+        ki   = 0.004,  -- Smooth auto-trim
+        kd   = 0.014,  -- Strong gyro damping kills up/down oscillation
+        iMax = 0.20,
     },
     -- Outer loop: Altitude error (blocks) -> Target pitch (deg)
     altitude = {
-        kp   = 0.70,
-        ki   = 0.02,
-        kd   = 0.35,
-        iMax = 6.0,
+        kp   = 0.35,
+        ki   = 0.01,
+        kd   = 0.45,
+        iMax = 4.0,
     },
     -- Outer loop: Heading error (deg) -> Target bank (deg)
     heading = {
-        kp   = 0.80,
+        kp   = 0.65,
     },
     -- Speed loop: Airspeed error (blocks/s) -> Throttle offset
     speed = {
-        kp   = 0.035,
-        ki   = 0.010,
-        iMax = 0.35,
+        kp   = 0.025,
+        ki   = 0.006,
+        iMax = 0.20,
     },
 }
 
