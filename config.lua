@@ -94,36 +94,40 @@ config.lidar = {
 -- PID Controller gains
 -- Outputs are normalized [-1, 1] -> mapped to 0..15 on Cable Hub
 config.pid = {
+    deadband   = 1.5,  -- Ignore tiny angle errors < 1.5 deg to prevent flap chatter
+    maxRollOut = 0.55, -- Cap aileron output (~8/15) so small UAV never snaps/flips
+    maxPitchOut= 0.55, -- Cap elevator output (~8/15) for smooth pitch control
+
     -- Inner loop: Roll angle (deg) + Roll rate (deg/s) -> Ailerons
     roll = {
-        kp   = 0.028,
-        ki   = 0.002,
-        kd   = 0.012,
-        iMax = 0.25,
+        kp   = 0.015,
+        ki   = 0.001,
+        kd   = 0.005,
+        iMax = 0.15,
     },
     -- Inner loop: Pitch angle (deg) + Pitch rate (deg/s) -> Elevators
     pitch = {
-        kp   = 0.036,
-        ki   = 0.008,  -- Auto-trims slight thrust-above-CoM pitch-down moment
-        kd   = 0.015,
-        iMax = 0.35,
+        kp   = 0.018,
+        ki   = 0.004,  -- Auto-trims slight thrust-above-CoM pitch-down moment
+        kd   = 0.006,
+        iMax = 0.20,
     },
     -- Outer loop: Altitude error (blocks) -> Target pitch (deg)
     altitude = {
-        kp   = 0.75,
-        ki   = 0.02,
-        kd   = 0.40,
-        iMax = 6.0,
+        kp   = 0.55,
+        ki   = 0.01,
+        kd   = 0.30,
+        iMax = 5.0,
     },
     -- Outer loop: Heading error (deg) -> Target bank (deg)
     heading = {
-        kp   = 0.85,
+        kp   = 0.65,
     },
     -- Speed loop: Airspeed error (blocks/s) -> Throttle offset
     speed = {
-        kp   = 0.035,
-        ki   = 0.010,
-        iMax = 0.35,
+        kp   = 0.030,
+        ki   = 0.008,
+        iMax = 0.30,
     },
 }
 

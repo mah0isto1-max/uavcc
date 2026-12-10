@@ -126,8 +126,8 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         end
     end
 
-    -- Forward obstacle avoidance check (only when airborne)
-    if self.mode ~= "TAKEOFF" then
+    -- Forward obstacle avoidance check (only when well above ground and not in STABILIZE)
+    if self.mode ~= "TAKEOFF" and self.mode ~= "STABILIZE" and agl >= fl.minSafeAGL then
         local obs = tracker.obstacleDist
         if self.mode ~= "AVOID" and obs ~= nil and obs < ms.obstacleDist then
             self.prevMode = self.mode
@@ -154,7 +154,13 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
     local targetAltY    = self.home.y + fl.cruiseAGL
     local throttleCmd   = fl.cruiseThrottle
 
-    if self.mode == "TAKEOFF" then
+    if self.mode == "STABILIZE" then
+        -- Pure wings-level stabilization (no turns, no orbit, no avoidance)
+        targetRoll  = 0
+        targetPitch = 2.0
+        throttleCmd = fl.cruiseThrottle
+
+    elseif self.mode == "TAKEOFF" then
         -- Ground run & climb-out
         targetHeading = self.home.heading
         targetRoll    = 0
@@ -235,11 +241,16 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
     -- ========================================================================
     -- Inner Stabilization Loops (Attitude + Gyro Rate Damping -> Flaps)
     -- ========================================================================
+    local db = self.cfg.pid.deadband or 0
     local rollErr  = M.wrapDeg(targetRoll - state.roll)
     local pitchErr = targetPitch - state.pitch
+    if math.abs(rollErr)  < db then rollErr  = 0 end
+    if math.abs(pitchErr) < db then pitchErr = 0 end
 
-    local rollCmd  = M.clamp(self.pidRoll:update(rollErr, dt, state.rollRate), -1, 1)
-    local pitchCmd = M.clamp(self.pidPitch:update(pitchErr, dt, state.pitchRate), -1, 1)
+    local maxR = self.cfg.pid.maxRollOut  or 1.0
+    local maxP = self.cfg.pid.maxPitchOut or 1.0
+    local rollCmd  = M.clamp(self.pidRoll:update(rollErr, dt, state.rollRate), -maxR, maxR)
+    local pitchCmd = M.clamp(self.pidPitch:update(pitchErr, dt, state.pitchRate), -maxP, maxP)
 
     -- Save debug info for HUD & radio telemetry
     self.debug.targetPitch   = targetPitch

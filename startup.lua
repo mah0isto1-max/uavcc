@@ -175,10 +175,12 @@ local function drawHUD()
 
     -- Resources & Sensors
     term.setTextColor(colors.lightBlue)
-    print(string.format("FUEL: %s/15 | BATT: %s/15 | OBS: %s",
+    print(string.format("FUEL:%s BATT:%s OBS:%s INV:R%s P%s",
         tostring(shared.fuel or "?"),
         tostring(shared.battery or "?"),
-        fmt(tracker.obstacleDist, 1)))
+        fmt(tracker.obstacleDist, 1),
+        cfg.invert.roll > 0 and "+" or "-",
+        cfg.invert.pitch > 0 and "+" or "-"))
 
     -- Tracked Player
     local tgt = tracker:getPredictedTarget()
@@ -193,9 +195,11 @@ local function drawHUD()
 
     -- Footer controls
     local _, h = term.getSize()
-    term.setCursorPos(1, h)
+    term.setCursorPos(1, h - 1)
     term.setTextColor(colors.yellow)
-    write("[SPACE]Launch/Stop [P]Patrol [H]RTH [Q]Quit")
+    write("[SPC]Launch/Stop [S]Stab [P]Patrol [H]RTH")
+    term.setCursorPos(1, h)
+    write("[R]FlipRoll [T]FlipPitch [Q]Quit")
 end
 
 local function uiLoop()
@@ -213,6 +217,12 @@ local function uiLoop()
                     ap:standby()
                 end
                 drawHUD()
+            elseif p1 == keys.s then
+                if shared.shipState then
+                    ap:resetPIDs()
+                    ap:setMode("STABILIZE")
+                    drawHUD()
+                end
             elseif p1 == keys.p then
                 if shared.shipState then
                     ap:setMode("PATROL")
@@ -220,6 +230,14 @@ local function uiLoop()
                 end
             elseif p1 == keys.h then
                 ap:setMode("RTH", "MANUAL")
+                drawHUD()
+            elseif p1 == keys.r then
+                cfg.invert.roll = -cfg.invert.roll
+                ap:resetPIDs()
+                drawHUD()
+            elseif p1 == keys.t then
+                cfg.invert.pitch = -cfg.invert.pitch
+                ap:resetPIDs()
                 drawHUD()
             elseif p1 == keys.q then
                 shared.running = false
