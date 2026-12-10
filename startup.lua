@@ -142,7 +142,7 @@ local function drawHUD()
 
     -- Header
     term.setTextColor(colors.cyan)
-    write("=== SHARK UAV v1.5 ===")
+    write("=== SHARK UAV v1.6 ===")
     term.setCursorPos(26, 1)
     if ap.mode == "TRACK" then
         term.setTextColor(colors.lime)
@@ -221,11 +221,12 @@ local function uiLoop()
                 end
                 drawHUD()
             elseif p1 == keys.s then
-                if shared.shipState then
-                    ap:resetPIDs()
-                    ap:setMode("STABILIZE")
-                    drawHUD()
+                ap:resetPIDs()
+                if shared.shipState and not ap.home then
+                    ap:setHome(shared.shipState)
                 end
+                ap:setMode("STABILIZE")
+                drawHUD()
             elseif p1 == keys.p then
                 if shared.shipState then
                     ap:setMode("PATROL")

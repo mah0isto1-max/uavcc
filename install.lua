@@ -33,7 +33,7 @@ end
 
 local cacheBust = "?t=" .. tostring(os.epoch("utc"))
 
-print("=== SHARK UAV Updater v1.5 ===")
+print("=== SHARK UAV Updater v1.6 ===")
 for _, path in ipairs(FILES) do
     local url = BASE_URL .. path .. cacheBust
     write("Downloading " .. path .. "... ")

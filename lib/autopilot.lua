@@ -125,8 +125,8 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         agl = math.max(0, state.pos.y - self.home.y)
     end
 
-    -- Resource failsafe -> Auto-RTH (only once airborne)
-    if self.mode ~= "TAKEOFF" and self.mode ~= "RTH" then
+    -- Resource failsafe -> Auto-RTH (only if enabled in config and not in TAKEOFF/STABILIZE/RTH)
+    if ms.enableResourceRTH and self.mode ~= "TAKEOFF" and self.mode ~= "STABILIZE" and self.mode ~= "RTH" then
         if fuel ~= nil and fuel <= ms.rthFuelLevel then
             self:setMode("RTH", "LOW_FUEL")
         elseif battery ~= nil and battery <= ms.rthBatteryLevel then
@@ -163,12 +163,14 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
     local throttleCmd   = fl.cruiseThrottle
 
     if self.mode == "STABILIZE" then
-        -- Wings-level stabilization + altitude hold at cruiseAGL (42m)
+        -- Pure wings-level stabilization + solid altitude hold at cruiseAGL
         targetRoll  = 0
         targetAltY  = (tracker.groundY or self.home.y) + fl.cruiseAGL
         local altErr = targetAltY - state.pos.y
         targetPitch = M.clamp(self.pidAlt:update(altErr, dt, state.verticalSpeed), fl.maxPitchDown, fl.maxPitchUp)
-        throttleCmd = fl.cruiseThrottle
+        -- Boost throttle toward max when climbing, hold solid cruise throttle when level
+        local climbBoost = math.max(0, altErr) * 0.015
+        throttleCmd = M.clamp(fl.cruiseThrottle + climbBoost, fl.minFlightThrottle, fl.maxFlightThrottle)
 
     elseif self.mode == "TAKEOFF" then
         -- Ground run & climb-out (capped at maxFlightThrottle = 8/15)
@@ -252,15 +254,24 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         local bankBoost = math.abs(state.roll) * fl.bankPitchBoost
         targetPitch = M.clamp(basePitch + bankBoost, fl.maxPitchDown, fl.maxPitchUp)
 
-        -- Speed guidance: airspeed -> throttle (with climb boost)
+        -- Speed & climb throttle: never cut thrust below safe flying power!
         local speedErr = fl.cruiseSpeed - state.forwardAirSpeed
         local thrOffset = self.pidSpeed:update(speedErr, dt)
-        local climbBoost = math.max(0, targetPitch) * 0.012
+        local climbBoost = math.max(0, altErr) * 0.012 + math.max(0, targetPitch) * 0.012
         throttleCmd = M.clamp(
             fl.cruiseThrottle + thrOffset + climbBoost,
             fl.minFlightThrottle,
             fl.maxFlightThrottle
         )
+    end
+
+    -- ========================================================================
+    -- Anti-Spiral / Auto-Level Protection:
+    -- If the UAV ever banks beyond autoLevelBank (24 deg), immediately command
+    -- wings level (0 deg) so it always recovers instead of spiraling!
+    -- ========================================================================
+    if math.abs(state.roll) > (fl.autoLevelBank or 24) then
+        targetRoll = 0
     end
 
     -- ========================================================================
