@@ -94,10 +94,10 @@ local function sensorLoop()
             -- 2) Downward cone scan for players
             tracker:updateTargetScan()
 
-            -- 3) Forward obstacle scan (every 2nd cycle to keep player tracking snappy)
+            -- 3) Forward 3-sector obstacle & terrain scan
             step = step + 1
             if step % 2 == 0 then
-                tracker:updateForwardObstacles()
+                tracker:updateForwardObstacles(st)
             end
 
             -- 4) Broadcast telemetry packet over CEE Radio (ready for future web dashboard)
@@ -173,14 +173,17 @@ local function drawHUD()
             hw.lastCmd.pitchUp, hw.lastCmd.pitchDown, hw.lastCmd.throttle))
     end
 
-    -- Resources & Sensors
+    -- Resources & 3-Sector LiDAR status
     term.setTextColor(colors.lightBlue)
-    print(string.format("FUEL:%s BATT:%s OBS:%s INV:R%s P%s",
+    print(string.format("FUEL:%s BATT:%s INV:R%s P%s",
         tostring(shared.fuel or "?"),
         tostring(shared.battery or "?"),
-        fmt(tracker.obstacleDist, 1),
         cfg.invert.roll > 0 and "+" or "-",
         cfg.invert.pitch > 0 and "+" or "-"))
+    print(string.format("LIDAR L:%2.0f C:%2.0f R:%2.0f",
+        tracker.clearLeft or 0,
+        tracker.clearCenter or 0,
+        tracker.clearRight or 0))
 
     -- Tracked Player
     local tgt = tracker:getPredictedTarget()

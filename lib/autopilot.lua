@@ -180,10 +180,11 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
         end
 
     elseif self.mode == "AVOID" then
-        -- Pull up and bank right away from obstacle
+        -- Smart 3D LiDAR avoidance: climb and turn toward the MORE OPEN side (Left vs Right)
+        local dir = tracker.avoidDir or ms.orbitDirection
         targetAltY  = state.pos.y + 18
-        targetPitch = fl.maxPitchUp * 0.8
-        targetRoll  = fl.maxBank * 0.75 * ms.orbitDirection
+        targetPitch = fl.maxPitchUp * 0.85
+        targetRoll  = fl.maxBank * 0.80 * dir
         throttleCmd = 1.0
 
     else
@@ -211,15 +212,29 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
             end
         end
 
+        -- Predictive LiDAR terrain following: climb smoothly BEFORE reaching hills ahead
+        if tracker.terrainAheadY then
+            local hillSafeY = tracker.terrainAheadY + fl.cruiseAGL * 0.85
+            if hillSafeY > targetAltY then
+                targetAltY = hillSafeY
+            end
+        end
+
         -- Terrain floor protection
         if agl < fl.minSafeAGL then
             targetAltY = math.max(targetAltY, state.pos.y + (fl.cruiseAGL - agl))
         end
 
-        -- Lateral guidance: orbit heading -> bank angle
+        -- Lateral guidance: orbit heading + continuous LiDAR obstacle bias
         targetHeading = computeOrbitHeading(state.pos.x, state.pos.z, cx, cz, radius, ms.orbitDirection)
         local hdgErr  = M.wrapDeg(targetHeading - state.heading)
-        targetRoll    = M.clamp(hdgErr * self.cfg.pid.heading.kp, -fl.maxBank, fl.maxBank)
+        local lidarBiasBank = 0
+        if tracker.clearCenter < 42 then
+            -- Gently steer toward the clearer side even before emergency AVOID triggers
+            local urgency = M.clamp((42 - tracker.clearCenter) / 20, 0, 1)
+            lidarBiasBank = (tracker.avoidDir or 1) * fl.maxBank * 0.6 * urgency
+        end
+        targetRoll = M.clamp(hdgErr * self.cfg.pid.heading.kp + lidarBiasBank, -fl.maxBank, fl.maxBank)
 
         -- Vertical guidance: altitude error -> pitch angle (+ bank compensation)
         local altErr = targetAltY - state.pos.y

@@ -1,10 +1,11 @@
 -- ============================================================================
--- LiDAR Sensor Fusion & SHARK Target Tracker
---   Downward LiDAR ("bottom"):
---     1) Single straight-down raycast -> accurate AGL (height above ground)
---     2) Cone scan (players = true, optionally subLevels) -> target lock & velocity
+-- LiDAR 3D Perception & SHARK Target Tracker
 --   Forward LiDAR ("back"):
---     Narrow forward cone scan (blocks = true) -> obstacle avoidance distance
+--     Wide cone scan -> splits hits into Left / Center / Right clearance sectors
+--     plus Terrain-Ahead elevation for predictive hill-climbing!
+--   Downward LiDAR ("bottom"):
+--     1) Straight-down raycast -> accurate AGL & ground Y
+--     2) Wide cone scan (players = true) -> target lock, 3D coords & velocity
 -- ============================================================================
 
 local M = require("lib.math3d")
@@ -18,23 +19,22 @@ function Tracker.new(cfg, hw)
     self.hw  = hw
 
     -- Altitude above ground (AGL)
-    self.agl         = nil
-    self.groundY     = nil
-    self.aglTime     = 0
+    self.agl     = nil
+    self.groundY = nil
+    self.aglTime = 0
 
-    -- Forward obstacle distance
-    self.obstacleDist = nil
-    self.obstacleTime = 0
+    -- Forward 3-sector LiDAR perception (blocks)
+    local maxFwd = cfg.lidar.fwdRange
+    self.clearLeft     = maxFwd
+    self.clearCenter   = maxFwd
+    self.clearRight    = maxFwd
+    self.obstacleDist  = nil    -- Closest obstacle in center/forward cone
+    self.terrainAheadY = nil    -- Highest ground/obstacle Y detected ahead
+    self.avoidDir      = 1      -- +1 = right is clearer, -1 = left is clearer
+    self.obstacleTime  = 0
 
     -- Currently tracked target (player or ship)
     self.target = nil
-    -- target = {
-    --   id, name, kind,
-    --   x, y, z,
-    --   vx, vy, vz,
-    --   lastSeen, distance
-    -- }
-
     self.lastScanHits = 0
     return self
 end
@@ -59,7 +59,6 @@ function Tracker:updateAGL(shipState)
     })
 
     if ok and type(hit) == "table" and hit.position and shipState then
-        -- Vertical distance from UAV to hit point (accurate even when banked!)
         local dy = shipState.pos.y - hit.position.y
         if dy >= 0 and dy <= 100 then
             self.agl     = dy
@@ -69,13 +68,14 @@ function Tracker:updateAGL(shipState)
     end
 end
 
--- Update forward obstacle distance via narrow cone scan on forward ("back") LiDAR
-function Tracker:updateForwardObstacles()
+-- 3D Multi-sector forward LiDAR scan: Left / Center / Right clearance + Terrain ahead
+function Tracker:updateForwardObstacles(shipState)
     local lidar = self.hw.lidarFwd
-    if not lidar or not lidar.scan then return end
+    if not lidar or not lidar.scan or not shipState then return end
 
+    local maxR = self.cfg.lidar.fwdRange
     local ok, hits = pcall(lidar.scan, {
-        range     = self.cfg.lidar.fwdRange,
+        range     = maxR,
         angle     = self.cfg.lidar.fwdAngle,
         rays      = self.cfg.lidar.fwdRays,
         blocks    = true,
@@ -86,18 +86,60 @@ function Tracker:updateForwardObstacles()
         ownShip   = false,
     })
 
-    local minDist = nil
+    local minL, minC, minR = maxR, maxR, maxR
+    local maxTerrainY = nil
+
     if ok and type(hits) == "table" then
+        local pos   = shipState.pos
+        local right = shipState.right
+        local up    = shipState.up
+
         for _, h in ipairs(hits) do
-            if type(h) == "table" and type(h.distance) == "number" then
-                if not minDist or h.distance < minDist then
-                    minDist = h.distance
+            if type(h) == "table" and type(h.distance) == "number" and h.position then
+                local dx = h.position.x - pos.x
+                local dy = h.position.y - pos.y
+                local dz = h.position.z - pos.z
+                local rel = { x = dx, y = dy, z = dz }
+
+                -- Project into UAV body frame: lateral (+right / -left) and vertical (+up / -down)
+                local lat  = M.dot(rel, right)
+                local vert = M.dot(rel, up)
+                local dist = h.distance
+
+                -- Track terrain elevation ahead (anything within +-10m laterally)
+                if math.abs(lat) <= 12 then
+                    if not maxTerrainY or h.position.y > maxTerrainY then
+                        maxTerrainY = h.position.y
+                    end
+                end
+
+                -- Only count obstacles near our flight level (not ground far below us)
+                if vert > -8.0 then
+                    if lat < -4.0 then
+                        if dist < minL then minL = dist end
+                    elseif lat > 4.0 then
+                        if dist < minR then minR = dist end
+                    else
+                        if dist < minC then minC = dist end
+                    end
                 end
             end
         end
     end
 
-    self.obstacleDist = minDist
+    self.clearLeft     = minL
+    self.clearCenter   = minC
+    self.clearRight    = minR
+    self.obstacleDist  = (minC < maxR) and minC or nil
+    self.terrainAheadY = maxTerrainY
+
+    -- Choose steering direction toward whichever side has more open space
+    if minR >= minL then
+        self.avoidDir = 1   -- Turn right
+    else
+        self.avoidDir = -1  -- Turn left
+    end
+
     self.obstacleTime = nowSec()
 end
 
@@ -127,7 +169,6 @@ function Tracker:updateTargetScan()
 
     self.lastScanHits = #hits
 
-    -- Pick best candidate: prefer currently locked target ID, else nearest valid player
     local best = nil
     local ignore = self.cfg.mission.ignorePlayers or {}
 
@@ -166,7 +207,6 @@ function Tracker:updateTargetScan()
                 if not best then
                     best = cand
                 elseif self.target and cand.id == self.target.id then
-                    -- Strongly prefer staying locked on our current target
                     best = cand
                     break
                 elseif cand.distance < best.distance then
@@ -178,13 +218,11 @@ function Tracker:updateTargetScan()
 
     if best then
         if self.target and self.target.id == best.id then
-            -- Alpha-beta velocity estimation for smooth tracking of moving players
             local dt = tNow - self.target.lastSeen
             if dt > 0.05 and dt < 3.0 then
                 local rawVx = (best.x - self.target.x) / dt
                 local rawVy = (best.y - self.target.y) / dt
                 local rawVz = (best.z - self.target.z) / dt
-                -- Clamp unrealistic spikes (e.g. teleport)
                 local alpha = 0.45
                 self.target.vx = self.target.vx * (1 - alpha) + M.clamp(rawVx, -25, 25) * alpha
                 self.target.vy = self.target.vy * (1 - alpha) + M.clamp(rawVy, -15, 15) * alpha
@@ -196,7 +234,6 @@ function Tracker:updateTargetScan()
             self.target.distance = best.distance
             self.target.lastSeen = tNow
         else
-            -- New target lock!
             self.target = {
                 id       = best.id,
                 name     = best.name,
@@ -222,7 +259,6 @@ function Tracker:expireTarget(tNow)
     end
 end
 
--- Get predicted target position at current time (smoothly bridges brief occlusions)
 function Tracker:getPredictedTarget()
     if not self.target then return nil end
     local age = nowSec() - self.target.lastSeen
@@ -230,7 +266,6 @@ function Tracker:getPredictedTarget()
         self.target = nil
         return nil
     end
-    -- Extrapolate up to 2 seconds ahead
     local predT = math.min(age, 2.0)
     return {
         id       = self.target.id,
