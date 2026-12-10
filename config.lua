@@ -49,25 +49,26 @@ config.invert = {
 -- Flight envelope & targets (tuned for 22.25 mass, 400 thrust, 64-block LiDAR)
 config.flight = {
     tickRate           = 20,       -- Flight loop Hz (dt = 0.05s)
-    cruiseAGL          = 28,       -- Target height above ground (blocks)
-    minSafeAGL         = 14,       -- Emergency pull-up floor (blocks)
-    cruiseSpeed        = 14,       -- Calm, controllable airspeed (blocks/s)
+    cruiseAGL          = 42,       -- Higher cruise altitude (42 blocks, inside 64m LiDAR cone)
+    minSafeAGL         = 24,       -- Auto climb floor (blocks)
+    cruiseSpeed        = 15,       -- Calm airspeed (blocks/s)
     takeoffRotateSpeed = 9,        -- Airspeed to start pitching up on takeoff (blocks/s)
-    takeoffPitch       = 10,       -- Gentle climb-out angle (deg)
-    takeoffDoneAGL     = 18,       -- AGL at which TAKEOFF switches to PATROL
-    maxPitchUp         = 15,       -- Gentle max nose-up command (deg)
-    maxPitchDown       = -12,      -- Gentle max nose-down command (deg)
-    maxBank            = 28,       -- Smooth max bank angle for turns (deg)
-    bankPitchBoost     = 0.10,     -- Extra pitch deg per deg of |bank|
-    cruiseThrottle     = 6 / 15,   -- Baseline cruise throttle (6/15)
-    minFlightThrottle  = 3 / 15,   -- Minimum flight throttle (3/15, keeps jet lit)
-    maxFlightThrottle  = 8 / 15,   -- HARD CAP: max signal 8/15 on thruster!
+    takeoffPitch       = 14,       -- Steady climb-out angle (deg)
+    takeoffDoneAGL     = 32,       -- Climb high before transitioning to PATROL
+    maxPitchUp         = 18,       -- Nose-up limit (deg)
+    maxPitchDown       = -10,      -- Shallow nose-down limit so it never dives into ground
+    maxBank            = 16,       -- Gentle max bank (deg) so UAV never over-banks or sideslips
+    bankPitchBoost     = 0.25,     -- Extra pitch deg per deg of |bank| to hold altitude in turns
+    cruiseThrottle     = 8 / 15,   -- Baseline cruise throttle (8/15)
+    minFlightThrottle  = 5 / 15,   -- Minimum flight throttle (5/15)
+    maxFlightThrottle  = 10 / 15,  -- HARD CAP: max signal 10/15 on thruster!
+    maxThrottleSignal  = 10,       -- Absolute hardware clamp (0..15)
 }
 
 -- Patrol & SHARK Tracking parameters
 config.mission = {
-    patrolRadius     = 55,    -- Search orbit radius around home (blocks)
-    orbitRadius      = 26,    -- Tracking orbit radius around player (blocks)
+    patrolRadius     = 70,    -- Wider gentle search orbit around home (blocks)
+    orbitRadius      = 38,    -- Smooth tracking orbit around player (matches 16 deg bank)
     orbitDirection   = 1,     -- 1 = clockwise, -1 = counter-clockwise
     targetTimeout    = 8.0,   -- Seconds before dropping lost target back to PATROL
     targetTrackShips = false, -- Set true to also track enemy Sable vehicles/ships
@@ -94,37 +95,37 @@ config.lidar = {
 -- PID Controller gains
 -- Outputs are normalized [-1, 1] -> mapped to 0..15 on Cable Hub
 config.pid = {
-    deadband      = 1.5,  -- Ignore tiny angle jitter < 1.5 deg
-    maxRollOut    = 0.75, -- Aileron authority (~11/15)
-    maxPitchOut   = 0.35, -- VERY gentle elevator cap (max 5/15) to prevent pitch porpoising
-    pitchSmooth   = 0.18, -- Low-pass smoothing factor for rear elevator (0.1=ultra smooth, 1.0=instant)
-    rollSmooth    = 0.35, -- Smoothness for ailerons
-    throttleSmooth= 0.20, -- Smooth throttle ramp
+    deadband       = 1.5,  -- Ignore tiny angle jitter < 1.5 deg
+    maxRollOut     = 0.40, -- Gentle aileron cap (max 6/15) so it never over-banks/sideslips
+    maxPitchOut    = 0.45, -- Smooth elevator cap (max 7/15), enough to climb cleanly to 42m
+    pitchSmooth    = 0.18, -- Low-pass smoothing for rear elevator
+    rollSmooth     = 0.20, -- Smooth aileron transitions
+    throttleSmooth = 0.20, -- Smooth throttle ramp
 
-    -- Inner loop: Roll angle (deg) + Roll rate (deg/s) -> Ailerons
+    -- Inner loop: Roll angle (deg) + Roll rate (deg/s) -> Ailerons (heavily damped!)
     roll = {
-        kp   = 0.022,
-        ki   = 0.012,  -- Auto-trims constant roll drift
-        kd   = 0.010,
-        iMax = 0.40,
+        kp   = 0.012,
+        ki   = 0.004,
+        kd   = 0.016,  -- Strong gyro damping stops roll over-shooting
+        iMax = 0.22,
     },
     -- Inner loop: Pitch angle (deg) + Pitch rate (deg/s) -> Rear Elevators (heavily damped!)
     pitch = {
-        kp   = 0.009,  -- Soft proportional gain so it never jerks up/down
-        ki   = 0.004,  -- Smooth auto-trim
-        kd   = 0.014,  -- Strong gyro damping kills up/down oscillation
-        iMax = 0.20,
+        kp   = 0.011,
+        ki   = 0.005,
+        kd   = 0.016,  -- Strong gyro damping kills up/down oscillation
+        iMax = 0.25,
     },
     -- Outer loop: Altitude error (blocks) -> Target pitch (deg)
     altitude = {
-        kp   = 0.35,
-        ki   = 0.01,
-        kd   = 0.45,
-        iMax = 4.0,
+        kp   = 0.45,
+        ki   = 0.015,
+        kd   = 0.40,
+        iMax = 5.0,
     },
     -- Outer loop: Heading error (deg) -> Target bank (deg)
     heading = {
-        kp   = 0.65,
+        kp   = 0.35,   -- Gentle turn-in so it never snaps into steep bank
     },
     -- Speed loop: Airspeed error (blocks/s) -> Throttle offset
     speed = {

@@ -142,7 +142,7 @@ local function drawHUD()
 
     -- Header
     term.setTextColor(colors.cyan)
-    write("=== SHARK UAV v1.0 ===")
+    write("=== SHARK UAV v1.4 ===")
     term.setCursorPos(26, 1)
     if ap.mode == "TRACK" then
         term.setTextColor(colors.lime)

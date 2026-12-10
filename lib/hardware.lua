@@ -146,7 +146,8 @@ function Hardware:setControls(rollCmd, pitchCmd, throttleCmd)
         pd = M.round(-pitchCmd * 15)
     end
 
-    local thr = M.round(throttleCmd * 15)
+    local maxThrSig = self.cfg.flight.maxThrottleSignal or 10
+    local thr = M.clamp(M.round(throttleCmd * 15), 0, maxThrSig)
 
     -- Drive all 5 channels directly (no stale cache after ship assembly)
     self.hub.setAnalogChannel(ch.rollRight, rr)

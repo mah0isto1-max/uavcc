@@ -163,9 +163,11 @@ function Autopilot:update(state, tracker, fuel, battery, dt)
     local throttleCmd   = fl.cruiseThrottle
 
     if self.mode == "STABILIZE" then
-        -- Pure wings-level stabilization (no turns, no orbit, no avoidance)
+        -- Wings-level stabilization + altitude hold at cruiseAGL (42m)
         targetRoll  = 0
-        targetPitch = 2.0
+        targetAltY  = (tracker.groundY or self.home.y) + fl.cruiseAGL
+        local altErr = targetAltY - state.pos.y
+        targetPitch = M.clamp(self.pidAlt:update(altErr, dt, state.verticalSpeed), fl.maxPitchDown, fl.maxPitchUp)
         throttleCmd = fl.cruiseThrottle
 
     elseif self.mode == "TAKEOFF" then
