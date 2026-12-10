@@ -1,12 +1,12 @@
 -- ============================================================================
--- SHARK UAV One-Command Installer & Updater for CC:Tweaked
--- Usage in CraftOS:
---   wget run https://raw.githubusercontent.com/mah0isto1-max/uavcc/main/install.lua
---   wget run https://raw.githubusercontent.com/mah0isto1-max/uavcc/main/install.lua run
---   wget run https://raw.githubusercontent.com/mah0isto1-max/uavcc/main/install.lua test
+-- KAB Guided UAV One-Command Installer & Updater for CC:Tweaked (Zero-Cache!)
+-- Automatically fetches latest commit SHA from GitHub API so raw CDN never
+-- serves stale cached files!
 -- ============================================================================
 
-local BASE_URL = "https://raw.githubusercontent.com/mah0isto1-max/uavcc/main/"
+local OWNER = "mah0isto1-max"
+local REPO  = "uavcc"
+local BRANCH = "main"
 
 local FILES = {
     "config.lua",
@@ -26,14 +26,27 @@ if not http then
     error("HTTP API is disabled in CC:Tweaked config! Enable http.enabled = true.")
 end
 
--- Ensure lib directory exists
 if not fs.exists("lib") then
     fs.makeDir("lib")
 end
 
+-- Resolve exact latest commit SHA from GitHub API to completely bypass raw CDN cache
+local ref = BRANCH
+local apiUrl = "https://api.github.com/repos/" .. OWNER .. "/" .. REPO .. "/commits/" .. BRANCH
+local apiRes = http.get(apiUrl, { ["User-Agent"] = "CC-Tweaked-KAB-Updater", ["Cache-Control"] = "no-cache" })
+if apiRes then
+    local body = apiRes.readAll()
+    apiRes.close()
+    local sha = body and body:match('"sha"%s*:%s*"([0-9a-f]+)"')
+    if sha and #sha >= 7 then
+        ref = sha
+    end
+end
+
+local BASE_URL = "https://raw.githubusercontent.com/" .. OWNER .. "/" .. REPO .. "/" .. ref .. "/"
 local cacheBust = "?t=" .. tostring(os.epoch("utc"))
 
-print("=== KAB Guided UAV Updater v2.2 ===")
+print("=== KAB Updater v2.2 (" .. ref:sub(1, 7) .. ") ===")
 for _, path in ipairs(FILES) do
     local url = BASE_URL .. path .. cacheBust
     write("Downloading " .. path .. "... ")
